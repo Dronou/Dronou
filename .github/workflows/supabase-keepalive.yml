@@ -1,0 +1,47 @@
+# DRONOU — mantém o projeto Supabase acordado
+# Projeto Free pausa após 7 dias sem atividade. Rodando 2x por semana, nunca chega lá.
+# Custo: zero. O repositório pode ser público ou privado.
+
+name: Supabase keepalive
+
+on:
+  schedule:
+    # segunda e quinta, 09:17 UTC (segunda 06:17 e quinta 06:17 em Brasília)
+    - cron: "17 9 * * 1,4"
+  workflow_dispatch:        # permite rodar na mão pelo botão "Run workflow"
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping no banco
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Faltam os secrets SUPABASE_URL e/ou SUPABASE_ANON_KEY"
+            exit 1
+          fi
+
+          # hash aleatório: a função responde [] em 200 se o banco está de pé.
+          # nunca casa com código real, então não altera nada.
+          HASH=$(openssl rand -hex 32)
+
+          CODE=$(curl -s -o /tmp/resp.json -w "%{http_code}" --max-time 30 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/validar_codigo_venda" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d "{\"p_codigo_hash\":\"$HASH\"}")
+
+          echo "HTTP $CODE"
+          echo "resposta: $(cat /tmp/resp.json)"
+
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Supabase não respondeu 200 (recebido $CODE). O projeto pode estar pausado."
+            exit 1
+          fi
+
+          echo "✅ Banco acordado."
